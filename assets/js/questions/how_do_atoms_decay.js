@@ -30,7 +30,7 @@ questions.cache['how_do_atoms_decay'] = {
 
     captions: [
         { x: 2, y: 8, line_height: 3.1,
-          copy: "Of the over 3,000 different types of nuclides most are [emi]unstable[emi], meaning they decay into other nuclides.[br]Atoms can decay in a variety of different ways. Five of the more common decay modes are modeled here."
+          copy: "Of the over 3,000 different types of nuclides most are [emi]unstable[emi], meaning they decay into other nuclides.[br]Atoms can decay in a variety of different ways. Six of the more common decay modes are modeled here."
         },
         { x: 137, y: 4, line_height: 6, id: "caption_nuclide_name",
           copy: "[em2]Carbon-12[em2]"
@@ -115,6 +115,7 @@ questions.cache['how_do_atoms_decay'] = {
                 d3.select("#decay_a").classed("disabled", !this.bignucleus.decay("a",true));
                 d3.select("#decay_bp").classed("disabled", !this.bignucleus.decay("b+",true));
                 d3.select("#decay_bm").classed("disabled", !this.bignucleus.decay("b-",true));
+                d3.select("#decay_ec").classed("disabled", !this.bignucleus.decay("ec",true));
                 d3.select("#decay_p").classed("disabled", !this.bignucleus.decay("p",true));
                 d3.select("#decay_n").classed("disabled", !this.bignucleus.decay("n",true));
                 var p = this.bignucleus.count.proton, n = this.bignucleus.count.neutron;
@@ -162,8 +163,7 @@ questions.cache['how_do_atoms_decay'] = {
                     .attr("id", "decay_" + id).attr("class", "decay_panel")
                     .on("click", function(){
                         if (d3.select(this).classed("disabled")){ return; }
-                        nucleus.decay(mode);
-                        questions.current.setNuclide();
+                        nucleus.decay(mode, false, function(){ questions.current.setNuclide(); });
                     });
                 var panel = { id: id, g: g, x: x, extents: [] };
                 panel.bg = g.append("rect").attr("class", "decay_panel_bg").attr("rx", 4).attr("ry", 4);
@@ -190,52 +190,69 @@ questions.cache['how_do_atoms_decay'] = {
                 return panel;
             };
 
+            // Protons and neutrons are drawn at one size in every card; pr and nr are their radii
+            var ns = 1.53, pr = 1 * ns, nr = 0.9 * ns;
+
+            // A "Convert: A to B" row (text at x, baseline y) illustrated as A → B to the right of the
+            // text, which ends about 28.3 units in
+            var convertRow = function(panel, x, y, from, to, id){
+                var r1 = (from === Proton) ? pr : nr, r2 = (to === Proton) ? pr : nr;
+                var c1 = x + 29.4 + r1, arrow = c1 + r1 + 0.75, c2 = arrow + 2.8 + r2;
+                return panel.line(arrow, y - 0.5, 2.3, "→")
+                    .graphic(new from(), id + "_" + from.prototype.type, c1, y - 1, ns, r1)
+                    .graphic(new to(), id + "_" + to.prototype.type, c2, y - 1, ns, r2);
+            };
+
             // Alpha Decay
+            // A static helium-4 nucleus: protons left and right, neutrons above and below. Each
+            // proton/neutron pair partially overlaps; drawing the neutrons last keeps every label visible.
+            var ad = 1.7 * ns / 1.6, ax = 29.9 + pr + ad;
             decayPanel("a", "a", 4, 90, "(α) Alpha")
                 .line(4, 94, 2.3, "• Eject an alpha particle:")
                 .line(4, 97.5, 2, "(2 protons + 2 neutrons,")
                 .line(4, 100, 2, "or a Helium-4 nucleus)")
-                // A static helium-4 nucleus: protons left and right, neutrons above and below. Each
-                // proton/neutron pair partially overlaps; drawing the neutrons last keeps every label visible.
-                .graphic(new Proton(), "a_decay_proton_1", 31.5, 94, 1.6, 1.6)
-                .graphic(new Proton(), "a_decay_proton_2", 34.9, 94, 1.6, 1.6)
-                .graphic(new Neutron(), "a_decay_neutron_1", 33.2, 92.3, 1.6, 1.44)
-                .graphic(new Neutron(), "a_decay_neutron_2", 33.2, 95.7, 1.6, 1.44);
+                .graphic(new Proton(), "a_decay_proton_1", ax - ad, 94, ns, pr)
+                .graphic(new Proton(), "a_decay_proton_2", ax + ad, 94, ns, pr)
+                .graphic(new Neutron(), "a_decay_neutron_1", ax, 94 - ad, ns, nr)
+                .graphic(new Neutron(), "a_decay_neutron_2", ax, 94 + ad, ns, nr);
 
             // Proton Emission
             decayPanel("p", "p", 4, 109, "(p) Proton-Emission")
                 .line(4, 113, 2.3, "• Eject a proton:")
-                .graphic(new Proton(), "p_decay_proton", 24, 112, 1.8, 1.8);
+                .graphic(new Proton(), "p_decay_proton", 22.2 + pr, 112, ns, pr);
 
             // Neutron Emission
             decayPanel("n", "n", 4, 122, "(n) Neutron-Emission")
                 .line(4, 126, 2.3, "• Eject a neutron:")
-                .graphic(new Neutron(), "n_decay_neutron", 25, 125, 1.8, 1.62);
+                .graphic(new Neutron(), "n_decay_neutron", 23.4 + nr, 125, ns, nr);
 
-            // Beta decay panels share a column; bx is its left edge (text start)
-            var bx = 46.7;
+            // The beta and electron capture columns are built at provisional x positions (bx, ex) and
+            // shifted into place below, once the columns to their left have been measured
+            var bx = 46.7, ex = bx + 49;
 
             // Beta-Minus Decay
-            decayPanel("bm", "b-", bx, 90, "(β-) Beta-Minus")
-                .line(bx, 94, 2.3, "• Convert: neutron to proton")
-                .line(bx + 33.6, 93.5, 2.3, "→")
+            convertRow(decayPanel("bm", "b-", bx, 90, "(β-) Beta-Minus")
+                .line(bx, 94, 2.3, "• Convert: neutron to proton"), bx, 94, Neutron, Proton, "bm_decay")
                 .line(bx, 98, 2.3, "• Eject an electron:")
                 .line(bx, 102, 2.3, "• Eject an electron antineutrino:")
-                .graphic(new Neutron(), "bm_decay_neutron", bx + 31.2, 93, 1.8, 1.62)
-                .graphic(new Proton(), "bm_decay_proton", bx + 38.2, 93, 1.8, 1.8)
                 .graphic(new Electron(), "bm_decay_electron", bx + 22, 97, 3.2, 1.28)
                 .graphic(new ElectronAntiNeutrino(), "bm_decay_electronantineutrino", bx + 35, 101, 7, 1.4);
 
             // Beta-Plus Decay
-            decayPanel("bp", "b+", bx, 115, "(β+) Beta-Plus")
-                .line(bx, 119, 2.3, "• Convert: proton to neutron")
-                .line(bx + 33.7, 118.5, 2.3, "→")
+            convertRow(decayPanel("bp", "b+", bx, 115, "(β+) Beta-Plus")
+                .line(bx, 119, 2.3, "• Convert: proton to neutron"), bx, 119, Proton, Neutron, "bp_decay")
                 .line(bx, 123, 2.3, "• Eject a positron (anti-electron):")
                 .line(bx, 127, 2.3, "• Eject an electron neutrino:")
-                .graphic(new Proton(), "bp_decay_proton", bx + 31.2, 118, 1.8, 1.8)
-                .graphic(new Neutron(), "bp_decay_neutron", bx + 38.2, 118, 1.8, 1.62)
                 .graphic(new Positron(), "bp_decay_positron", bx + 35.5, 122.5, 3.2, 1.28)
                 .graphic(new ElectronNeutrino(), "bp_decay_electronneutrino", bx + 31, 126, 7, 1.4);
+
+            // Electron Capture
+            convertRow(decayPanel("ec", "ec", ex, 90, "(EC) Electron Capture")
+                .line(ex, 94, 2.3, "• Absorb an electron:")
+                .line(ex, 98, 2.3, "• Convert: proton to neutron"), ex, 98, Proton, Neutron, "ec_decay")
+                .line(ex, 102, 2.3, "• Eject an electron neutrino:")
+                .graphic(new Electron(), "ec_decay_electron", ex + 24.4, 93, 3.2, 1.28)
+                .graphic(new ElectronNeutrino(), "ec_decay_electronneutrino", ex + 31, 101, 7, 1.4);
 
             // Size each panel's box to its text and illustrations, then give boxes in a column a common width
             var column_right = {};
@@ -254,11 +271,17 @@ questions.cache['how_do_atoms_decay'] = {
                     .attr("width", (column_right[panel.x] - b[0]) * s).attr("height", (b[3] - b[1]) * s);
             });
 
-            // Move the beta-plus panel up so the gutter between the beta panels matches the
-            // gutter between the alpha and proton-emission panels in the first column
+            // Lay the columns out left to right with a fixed gutter between them, and move the beta-plus
+            // panel up so the gutter between the beta panels matches the gutter between the alpha and
+            // proton-emission panels in the first column
+            var column_gutter = 4;
             var gutter = panels.p.box[1] - panels.a.box[3];
-            var dy = (panels.bm.box[3] + gutter) - panels.bp.box[1];
-            panels.bp.g.attr("transform", "translate(0," + dy * s + ")");
+            var beta_dx = (column_right[panels.a.x] + column_gutter) - panels.bm.box[0];
+            var bp_dy = (panels.bm.box[3] + gutter) - panels.bp.box[1];
+            var ec_dx = (column_right[bx] + beta_dx + column_gutter) - panels.ec.box[0];
+            panels.bm.g.attr("transform", "translate(" + beta_dx * s + ",0)");
+            panels.bp.g.attr("transform", "translate(" + beta_dx * s + "," + bp_dy * s + ")");
+            panels.ec.g.attr("transform", "translate(" + ec_dx * s + ",0)");
 
             d3.select("#specifics").append("path")
                 .attr("d",pathString([137, 12.4, 189, 12.4]))

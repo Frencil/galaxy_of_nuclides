@@ -27,6 +27,7 @@ var Nucleus = function(nuclide, id){
     this.jitter = 0;           // Milliseconds between random nudges to keep the layout alive (0 = off)
     this.jitter_distance = 0.2; // Nudge size in nucleon-radius units
     this.jitter_timer = null;
+    this.absorbing = false;     // True while a particle is flying in (electron capture)
 
     // If a nuclide has been passed set it with the special setter method
     if (nuclide instanceof Nuclide){
@@ -316,11 +317,15 @@ Nucleus.prototype._decayModes = [
 
 // Pass an array of valid decay mode strings to decay the nucleus.
 // Optionally pass the test flag (true) to get a boolean signifying if the decay modes are valid or not.
-Nucleus.prototype.decay = function(modes, test){
+// Optionally pass a callback to run once the nucleus has changed. For most modes that is right away;
+// for electron capture it is when the captured electron reaches the nucleus. While an electron is in
+// flight further decays are ignored (returning false).
+Nucleus.prototype.decay = function(modes, test, callback){
     if (typeof test == "undefined"){ var test = false; }
     var p = this.count.proton;
     var n = this.count.neutron;
     var ejecta = [];
+    var absorbed = [];
     if (typeof modes == 'string'){ modes = [modes]; }
     for (var m in modes){
         var mode = modes[m];
@@ -332,12 +337,17 @@ Nucleus.prototype.decay = function(modes, test){
         case 'b-': // Beta-Minus
             p += 1; n -= 1;
             ejecta.push(new Electron());
-            ejecta.push(new ElectronNeutrino());
+            ejecta.push(new ElectronAntiNeutrino());
             break;
         case 'b+': // Beta-Plus
             p -= 1; n += 1;
             ejecta.push(new Positron());
-            ejecta.push(new ElectronAntiNeutrino());
+            ejecta.push(new ElectronNeutrino());
+            break;
+        case 'ec': // Electron Capture
+            p -= 1; n += 1;
+            absorbed.push(new Electron());
+            ejecta.push(new ElectronNeutrino());
             break;
         case 'p':
             p -= 1; // Proton Emission
@@ -356,18 +366,62 @@ Nucleus.prototype.decay = function(modes, test){
     if (test){
         return matter.nuclideExists(p, n);
     } else {
+        if (this.absorbing){
+            return false;
+        }
         if (!matter.nuclideExists(p, n)){
             console.log("Unable to decay: " + modes + "; target nuclide outside of dataset");
         } else {
-            this.setNuclide(matter.elements[p].nuclides[n]);
-            this.restart();
-            for (var e in ejecta){
-                ejecta[e].appendTo(this.ejecta_selector);
-                this.eject(ejecta[e]);
+            var nucleus = this, target = matter.elements[p].nuclides[n];
+            var finish = function(){
+                nucleus.setNuclide(target);
+                nucleus.restart();
+                for (var e in ejecta){
+                    ejecta[e].appendTo(nucleus.ejecta_selector);
+                    nucleus.eject(ejecta[e]);
+                }
+                if (typeof callback == "function"){ callback(); }
+            };
+            if (absorbed.length){
+                this.absorb(absorbed, finish);
+            } else {
+                finish();
             }
         }
     }
     return this;
+};
+
+// Fly particles in from random directions to the center of the nucleus, where they vanish, then
+// call back. The callback is skipped if in the meantime the nucleus was set to a different nuclide
+// (e.g. by the steppers) or removed from the page (e.g. by navigating to another question).
+Nucleus.prototype.absorb = function(particles, callback){
+    var nucleus = this, nuclide = this.nuclide;
+    var center = Math.sqrt(this.width_sum) / 2;
+    var distance = center + 10;
+    var remaining = particles.length;
+    this.absorbing = true;
+    particles.forEach(function(particle){
+        particle.appendTo(nucleus.ejecta_selector);
+        var angle = Math.random() * 2 * Math.PI;
+        var x_init = center + Math.cos(angle) * distance;
+        var y_init = center + Math.sin(angle) * distance;
+        d3.select("#" + particle.id)
+            .attr("transform", "translate(" + x_init + "," + y_init + ")").style("opacity", 0)
+            .transition().duration(1200).ease(d3.easePolyIn.exponent(2.5))
+            .attr("transform", "translate(" + center + "," + center + ")")
+            .styleTween("opacity", function(){ return function(t){ return String(Math.min(1, t * 5)); }; })
+            .remove()
+            .on("end", function(){
+                remaining--;
+                if (remaining > 0){ return; }
+                nucleus.absorbing = false;
+                if (nucleus.nuclide === nuclide && document.body.contains(nucleus.selector.node())){
+                    callback();
+                }
+            })
+            .on("interrupt", function(){ nucleus.absorbing = false; });
+    });
 };
 
 Nucleus.prototype.eject = function(particle){
