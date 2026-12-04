@@ -30,7 +30,7 @@ questions.cache['how_do_atoms_decay'] = {
 
     captions: [
         { x: 2, y: 8, line_height: 3.1,
-          copy: "Of the over 3,000 different types of nuclides most are [emi]unstable[emi], meaning they decay into other nuclides.[br]Atoms can decay in a variety of different ways. Six of the more common decay modes are modeled here."
+          copy: "Of the over 3,000 different types of nuclides most are [emi]unstable[emi], meaning they decay into other nuclides.[br]Atoms can decay in a variety of different ways. Seven of the more common decay modes are modeled here."
         },
         { x: 137, y: 4, line_height: 6, id: "caption_nuclide_name",
           copy: "[em2]Carbon-12[em2]"
@@ -116,6 +116,7 @@ questions.cache['how_do_atoms_decay'] = {
                 d3.select("#decay_bp").classed("disabled", !this.bignucleus.decay("b+",true));
                 d3.select("#decay_bm").classed("disabled", !this.bignucleus.decay("b-",true));
                 d3.select("#decay_ec").classed("disabled", !this.bignucleus.decay("ec",true));
+                d3.select("#decay_sf").classed("disabled", !this.bignucleus.decay("sf",true));
                 d3.select("#decay_p").classed("disabled", !this.bignucleus.decay("p",true));
                 d3.select("#decay_n").classed("disabled", !this.bignucleus.decay("n",true));
                 var p = this.bignucleus.count.proton, n = this.bignucleus.count.neutron;
@@ -157,9 +158,10 @@ questions.cache['how_do_atoms_decay'] = {
             // dimmed and disabled (see setNuclide) when the current nuclide can't decay that way.
             // Boxes are sized to their rendered contents and boxes in the same column share a width.
             var s = display.scale, pad = 1.5;
+            var panel_group = d3.select("#specifics").append("g").attr("id", "decay_panels");
             var panels = [];
             var decayPanel = function(id, mode, x, y, title){
-                var g = d3.select("#specifics").append("g")
+                var g = panel_group.append("g")
                     .attr("id", "decay_" + id).attr("class", "decay_panel")
                     .on("click", function(){
                         if (d3.select(this).classed("disabled")){ return; }
@@ -254,6 +256,15 @@ questions.cache['how_do_atoms_decay'] = {
                 .graphic(new Electron(), "ec_decay_electron", ex + 24.4, 93, 3.2, 1.28)
                 .graphic(new ElectronNeutrino(), "ec_decay_electronneutrino", ex + 31, 101, 7, 1.4);
 
+            // Spontaneous Fission (in the electron capture column, below it)
+            decayPanel("sf", "sf", ex, 115, "(SF) Spontaneous Fission")
+                .line(ex, 119, 2.3, "• Split into two smaller nuclei")
+                .line(ex, 122.5, 2, "(the heavier one remains)")
+                .line(ex, 126.5, 2.3, "• Eject a few neutrons:")
+                .graphic(new Neutron(), "sf_decay_neutron_1", ex + 24.3 + nr, 125.5, ns, nr)
+                .graphic(new Neutron(), "sf_decay_neutron_2", ex + 26.7 + nr, 125.5, ns, nr)
+                .graphic(new Neutron(), "sf_decay_neutron_3", ex + 29.1 + nr, 125.5, ns, nr);
+
             // Size each panel's box to its text and illustrations, then give boxes in a column a common width
             var column_right = {};
             panels.forEach(function(panel){
@@ -278,10 +289,20 @@ questions.cache['how_do_atoms_decay'] = {
             var gutter = panels.p.box[1] - panels.a.box[3];
             var beta_dx = (column_right[panels.a.x] + column_gutter) - panels.bm.box[0];
             var bp_dy = (panels.bm.box[3] + gutter) - panels.bp.box[1];
+            var sf_dy = (panels.ec.box[3] + gutter) - panels.sf.box[1];
             var ec_dx = (column_right[bx] + beta_dx + column_gutter) - panels.ec.box[0];
             panels.bm.g.attr("transform", "translate(" + beta_dx * s + ",0)");
             panels.bp.g.attr("transform", "translate(" + beta_dx * s + "," + bp_dy * s + ")");
             panels.ec.g.attr("transform", "translate(" + ec_dx * s + ",0)");
+            panels.sf.g.attr("transform", "translate(" + ec_dx * s + "," + sf_dy * s + ")");
+
+            // Center the block of cards horizontally between the left edge of the stage and the
+            // periodic table / element thumbnail, so the margins on both sides are equal
+            var cards_left = panels.a.box[0];
+            var cards_right = column_right[ex] + ec_dx;
+            var space_right = questions.cache.how_do_atoms_decay.periodic_table.origin.x;
+            var center_dx = (space_right - (cards_right - cards_left)) / 2 - cards_left;
+            panel_group.attr("transform", "translate(" + center_dx * s + ",0)");
 
             d3.select("#specifics").append("path")
                 .attr("d",pathString([137, 12.4, 189, 12.4]))

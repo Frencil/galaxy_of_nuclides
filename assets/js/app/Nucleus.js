@@ -326,6 +326,7 @@ Nucleus.prototype.decay = function(modes, test, callback){
     var n = this.count.neutron;
     var ejecta = [];
     var absorbed = [];
+    var departing = []; // Existing nucleons that leave the nucleus (fission), removed before it is updated
     if (typeof modes == 'string'){ modes = [modes]; }
     for (var m in modes){
         var mode = modes[m];
@@ -348,6 +349,21 @@ Nucleus.prototype.decay = function(modes, test, callback){
             p -= 1; n += 1;
             absorbed.push(new Electron());
             ejecta.push(new ElectronNeutrino());
+            break;
+        case 'sf': // Spontaneous Fission: possible from Z = 90 up. The split is random (see fissionSplit);
+                   // a test checks that the most likely split gives two nuclides in the dataset.
+            var split = (p >= 90) ? this.fissionSplit(p, n, !test) : null;
+            if (split == null){ return false; }
+            p = split.heavy[0]; n = split.heavy[1];
+            if (!test){
+                // The lighter fragment and free neutrons are made of this nucleus's own nucleons, so they
+                // leave from exactly where they are
+                var parts = this.fissionParticles(split);
+                departing = departing.concat(parts.fragment, parts.neutrons);
+                ejecta.push(new Nucleus(matter.elements[split.light[0]].nuclides[split.light[1]])
+                    .attr("show_labels", true).adopt(parts.fragment, parts.angle));
+                parts.neutrons.forEach(function(d){ d.eject_from = [d.x, d.y]; ejecta.push(d); });
+            }
             break;
         case 'p':
             p -= 1; // Proton Emission
@@ -374,6 +390,7 @@ Nucleus.prototype.decay = function(modes, test, callback){
         } else {
             var nucleus = this, target = matter.elements[p].nuclides[n];
             var finish = function(){
+                departing.forEach(function(d){ nucleus.remove(d); });
                 nucleus.setNuclide(target);
                 nucleus.restart();
                 for (var e in ejecta){
@@ -424,12 +441,106 @@ Nucleus.prototype.absorb = function(particles, callback){
     });
 };
 
+// Choose how a nucleus with Z protons and N neutrons splits in spontaneous fission. Returns
+// { heavy: [Z, N], light: [Z, N], neutrons: count of free neutrons }, or null if no split into two
+// nuclides in the dataset is found. With random false the most likely split is returned.
+// A simple model of the general pattern, not of any one nuclide's measured fragment yields:
+//  - Up to about Fm-258 nuclei split unevenly, the heavier fragment near Z = 54 (by tin-132); heavier
+//    nuclei split about evenly. Fragment charges vary by a few units from one fission to the next.
+//  - Both fragments keep the parent's neutron-to-proton ratio.
+//  - A few neutrons fly free, on average ~2 for U-238 rising to ~4 for the heaviest nuclei.
+Nucleus.prototype.fissionSplit = function(Z, N, random){
+    var A = Z + N;
+    var gauss = function(){
+        if (!random){ return 0; }
+        var u = 1 - Math.random(), v = Math.random();
+        return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v);
+    };
+    var symmetric = (A >= 258);
+    var zh_mean = symmetric ? Z / 2 : 54, zh_sigma = symmetric ? 3 : 2.5;
+    var nu_mean = Math.min(Math.max(2 + 0.12 * (A - 238), 1), 5);
+    var exists = function(z, n){ return n >= 0 && matter.nuclideExists(z, n); };
+    for (var attempt = 0; attempt < (random ? 20 : 1); attempt++){
+        var zh = Math.round(zh_mean + gauss() * zh_sigma);
+        zh = Math.min(Math.max(zh, Math.ceil(Z / 2)), Z - 20);
+        var zl = Z - zh;
+        var nu = Math.min(Math.max(Math.round(nu_mean + gauss() * 1.2), 0), 8);
+        // Search outward from the drawn neutron count and the even-ratio neutron share for a split
+        // into two known nuclides
+        var nu_steps = [0, 1, -1, 2, -2], share_steps = [0, 1, -1, 2, -2, 3, -3, 4, -4];
+        for (var i = 0; i < nu_steps.length; i++){
+            var free = nu + nu_steps[i];
+            if (free < 0){ continue; }
+            var remaining = N - free;
+            for (var j = 0; j < share_steps.length; j++){
+                var nh = Math.round(remaining * zh / Z) + share_steps[j], nl = remaining - nh;
+                if (exists(zh, nh) && exists(zl, nl)){
+                    var heavy = [zh, nh], light = [zl, nl];
+                    if (zl + nl > zh + nh){ heavy = [zl, nl]; light = [zh, nh]; }
+                    return { heavy: heavy, light: light, neutrons: free };
+                }
+            }
+        }
+    }
+    return null;
+};
+
+// Send a particle (or a whole Nucleus) flying off and fading out. By default it starts at the center
+// and heads in a random direction; particle.eject_from ([x, y]) and particle.eject_angle (radians)
+// override either.
 Nucleus.prototype.eject = function(particle){
-    var angle = Math.random() * 360;
-    var xy_init = Math.sqrt(this.width_sum) / 2;
-    var x_final = Math.cos(angle) * Math.sqrt(this.width_sum) * 6;
-    var y_final = Math.sin(angle) * Math.sqrt(this.width_sum) * 6;
-    d3.select("#" + particle.id).attr("transform","translate(" + xy_init + "," + xy_init + ")");
+    var center = Math.sqrt(this.width_sum) / 2;
+    var angle = (typeof particle.eject_angle == "number") ? particle.eject_angle : Math.random() * 2 * Math.PI;
+    var from = particle.eject_from || [center, center];
+    var distance = Math.sqrt(this.width_sum) * 6;
+    var to = [from[0] + Math.cos(angle) * distance, from[1] + Math.sin(angle) * distance];
+    d3.select("#" + particle.id).attr("transform","translate(" + from + ")");
     d3.select("#" + particle.id).transition().duration(3000).ease(d3.easeCubicOut)
-        .attr("transform","translate(" + x_final + "," + y_final + ")").style("opacity", 0).remove();
+        .attr("transform","translate(" + to + ")").style("opacity", 0).remove();
+};
+
+// Choose which of this nucleus's nucleons leave in a fission described by split (see fissionSplit).
+// A random direction is picked; the lighter fragment takes the protons and neutrons furthest toward
+// that side, and the free neutrons are the next neutrons in line (from the neck between the two
+// fragments). Returns { angle, fragment: [particles], neutrons: [particles] }.
+Nucleus.prototype.fissionParticles = function(split){
+    var angle = Math.random() * 2 * Math.PI, ux = Math.cos(angle), uy = Math.sin(angle);
+    var particles = this.particlesArray();
+    var byProjection = function(type){
+        return particles.filter(function(d){ return d.type == type; })
+            .sort(function(a, b){ return (b.x * ux + b.y * uy) - (a.x * ux + a.y * uy); });
+    };
+    var protons = byProjection("proton"), neutrons = byProjection("neutron");
+    var zl = split.light[0], nl = split.light[1];
+    return {
+        angle: angle,
+        fragment: protons.slice(0, zl).concat(neutrons.slice(0, nl)),
+        neutrons: neutrons.slice(nl, nl + split.neutrons)
+    };
+};
+
+// Take over existing particles (e.g. a fission fragment's nucleons from its parent), keeping their
+// arrangement. They are shifted so their center sits at this nucleus's layout center, and eject_from
+// is set so that, appended where the particles came from, they appear exactly where they were.
+// Optionally set the direction eject() will send this nucleus off in.
+Nucleus.prototype.adopt = function(particles, angle){
+    var nucleus = this;
+    this.particles = {};
+    this.count = { proton: 0, neutron: 0 };
+    this.width_sum = 0;
+    var cx = 0, cy = 0;
+    particles.forEach(function(d){
+        nucleus.add(d);
+        cx += d.x / particles.length;
+        cy += d.y / particles.length;
+    });
+    var c = Math.sqrt(this.width_sum) / 2;
+    particles.forEach(function(d){
+        d.x += c - cx; d.y += c - cy;
+        d.vx = 0; d.vy = 0;
+        d.fx = null; d.fy = null; d.fixed = 0; // clear any hover/drag pinning from the parent
+    });
+    this.eject_from = [cx - c, cy - c];
+    if (typeof angle == "number"){ this.eject_angle = angle; }
+    return this;
 };
