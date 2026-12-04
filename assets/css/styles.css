@@ -101,11 +101,33 @@ tspan.href:hover
   fill: rgb(115, 187, 209);
 }
 
-tspan.href_disabled
-{
-  text-decoration: underline;
-  fill: rgb(56,72,77);
+/* Decay mode panels on "How do Atoms Decay?": the background rect is the only hit target,
+   so clicks on the text or particle illustrations inside still land on the panel. */
+g.decay_panel {
   cursor: pointer;
+  user-select: none;
+}
+g.decay_panel * {
+  pointer-events: none;
+}
+g.decay_panel rect.decay_panel_bg {
+  fill: rgba(0, 61, 58, 0.5);
+  stroke: rgb(127, 127, 127);
+  stroke-width: 1px;
+  pointer-events: all;
+}
+g.decay_panel:hover rect.decay_panel_bg {
+  fill: rgb(0, 61, 58);
+}
+g.decay_panel.disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+g.decay_panel.disabled:hover rect.decay_panel_bg {
+  fill: rgba(0, 61, 58, 0.5);
+}
+tspan.decay_panel_title {
+  font-weight: bold;
 }
 
 tspan.qhref

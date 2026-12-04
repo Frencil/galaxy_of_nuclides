@@ -111,12 +111,12 @@ questions.cache['how_do_atoms_decay'] = {
                 var c = new Caption().text(this.bignucleus.nuclide.caption)
                     .x(137).y(40).lineHeight(2.6).appendTo(d3.select("#caption_nuclide_caption"));
 
-                // Enable/disable links
-                d3.select("#link_decay_a").attr("class", "href" + (this.bignucleus.decay("a",true) ? "" : "_disabled"));
-                d3.select("#link_decay_bp").attr("class", "href" + (this.bignucleus.decay("b+",true) ? "" : "_disabled"));
-                d3.select("#link_decay_bm").attr("class", "href" + (this.bignucleus.decay("b-",true) ? "" : "_disabled"));
-                d3.select("#link_decay_p").attr("class", "href" + (this.bignucleus.decay("p",true) ? "" : "_disabled"));
-                d3.select("#link_decay_n").attr("class", "href" + (this.bignucleus.decay("n",true) ? "" : "_disabled"));
+                // Enable/disable decay panels and stepper buttons
+                d3.select("#decay_a").classed("disabled", !this.bignucleus.decay("a",true));
+                d3.select("#decay_bp").classed("disabled", !this.bignucleus.decay("b+",true));
+                d3.select("#decay_bm").classed("disabled", !this.bignucleus.decay("b-",true));
+                d3.select("#decay_p").classed("disabled", !this.bignucleus.decay("p",true));
+                d3.select("#decay_n").classed("disabled", !this.bignucleus.decay("n",true));
                 var p = this.bignucleus.count.proton, n = this.bignucleus.count.neutron;
                 d3.select("#link_inc_p").classed("disabled", !matter.nuclideExists(p + 1, n));
                 d3.select("#link_dec_p").classed("disabled", !matter.nuclideExists(p - 1, n));
@@ -151,126 +151,114 @@ questions.cache['how_do_atoms_decay'] = {
                              + "L" + c + "," + (c + dir * h / 2) + "Z");
             };
 
+            // Decay mode panels. Each is a rounded box holding a bold title, a short description, and
+            // particle illustrations. The whole box is the click target that performs the decay; it is
+            // dimmed and disabled (see setNuclide) when the current nuclide can't decay that way.
+            // Boxes are sized to their rendered contents and boxes in the same column share a width.
+            var s = display.scale, pad = 1.5;
+            var panels = [];
+            var decayPanel = function(id, mode, x, y, title){
+                var g = d3.select("#specifics").append("g")
+                    .attr("id", "decay_" + id).attr("class", "decay_panel")
+                    .on("click", function(){
+                        if (d3.select(this).classed("disabled")){ return; }
+                        nucleus.decay(mode);
+                        questions.current.setNuclide();
+                    });
+                var panel = { id: id, g: g, x: x, extents: [] };
+                panel.bg = g.append("rect").attr("class", "decay_panel_bg").attr("rx", 4).attr("ry", 4);
+                panel.text = g.append("text").attr("class", "caption");
+                panel.text.append("tspan").attr("class", "decay_panel_title")
+                    .attr("x", x * s).attr("y", y * s).style("font-size", 3 * s + "px")
+                    .text(title);
+                // Add a line of description text
+                panel.line = function(x, y, size, copy){
+                    panel.text.append("tspan")
+                        .attr("x", x * s).attr("y", y * s).style("font-size", size * s + "px")
+                        .text(copy);
+                    return panel;
+                };
+                // Add an illustration (a Particle or Nucleus) centered at x, y; r is its drawn radius
+                panel.graphic = function(obj, id, x, y, scale, r){
+                    obj.attr("id", id).appendTo(g);
+                    d3.select("#" + id).attr("transform", "translate(" + x * s + "," + y * s + ") scale(" + scale * s + ")");
+                    panel.extents.push([x - r, y - r, x + r, y + r]);
+                    return panel;
+                };
+                panels.push(panel);
+                panels[id] = panel;
+                return panel;
+            };
+
             // Alpha Decay
-            d3.select("#specifics").append("text").attr("id","decay_a_text").attr("class","caption")
-            d3.select("#decay_a_text").append("tspan").attr("id","link_decay_a")
-                .attr("class","href").attr("x", 4 * display.scale).attr("y", 90 * display.scale)
-                .style("font-size", 3 * display.scale + "px")
-                .on("click", function(){
-                    nucleus.decay("a");
-                    questions.current.setNuclide();
-                }).text("(α) Alpha Decay");
-            d3.select("#decay_a_text").append("tspan")
-                .attr("x", 4 * display.scale).attr("y", 94 * display.scale).style("font-size", 2.3 * display.scale + "px")
-                .text("• Eject an alpha particle:");
-            d3.select("#decay_a_text").append("tspan")
-                .attr("x", 4 * display.scale).attr("y", 97.5 * display.scale).style("font-size", 2 * display.scale + "px")
-                .text("(2 protons + 2 neutrons,");
-            d3.select("#decay_a_text").append("tspan")
-                .attr("x", 4 * display.scale).attr("y", 100 * display.scale).style("font-size", 2 * display.scale + "px")
-                .text("or a Helium-4 nucleus)");
-            new Nucleus(matter.elements[2].nuclides[2]).attr("id","a_decay_alpha")
-                .attr("show_labels",true).appendTo(d3.select("#specifics"));
-            d3.select("#a_decay_alpha").attr("transform","translate(" + 34 * display.scale + "," + 93 * display.scale + ") scale(" + 1.8 * display.scale + ")");
+            decayPanel("a", "a", 4, 90, "(α) Alpha")
+                .line(4, 94, 2.3, "• Eject an alpha particle:")
+                .line(4, 97.5, 2, "(2 protons + 2 neutrons,")
+                .line(4, 100, 2, "or a Helium-4 nucleus)")
+                // A static helium-4 nucleus: protons left and right, neutrons above and below. Each
+                // proton/neutron pair partially overlaps; drawing the neutrons last keeps every label visible.
+                .graphic(new Proton(), "a_decay_proton_1", 31.5, 94, 1.6, 1.6)
+                .graphic(new Proton(), "a_decay_proton_2", 34.9, 94, 1.6, 1.6)
+                .graphic(new Neutron(), "a_decay_neutron_1", 33.2, 92.3, 1.6, 1.44)
+                .graphic(new Neutron(), "a_decay_neutron_2", 33.2, 95.7, 1.6, 1.44);
 
             // Proton Emission
-            d3.select("#specifics").append("text").attr("id","decay_p_text").attr("class","caption")
-            d3.select("#decay_p_text").append("tspan").attr("id","link_decay_p")
-                .attr("class","href").attr("x", 4 * display.scale).attr("y", 109 * display.scale)
-                .style("font-size", 3 * display.scale + "px")
-                .on("click", function(){
-                    nucleus.decay("p");
-                    questions.current.setNuclide();
-                }).text("(p) Proton-Emission Decay");
-            d3.select("#decay_p_text").append("tspan")
-                .attr("x", 4 * display.scale).attr("y", 113 * display.scale).style("font-size", 2.3 * display.scale + "px")
-                .text("• Eject a proton:");
-            new Proton().attr("id","p_decay_proton").appendTo(d3.select("#specifics"));
-            d3.select("#p_decay_proton").attr("transform","translate(" + 24 * display.scale + "," + 112 * display.scale + ") scale(" + 1.8 * display.scale + ")");
+            decayPanel("p", "p", 4, 109, "(p) Proton-Emission")
+                .line(4, 113, 2.3, "• Eject a proton:")
+                .graphic(new Proton(), "p_decay_proton", 24, 112, 1.8, 1.8);
 
             // Neutron Emission
-            d3.select("#specifics").append("text").attr("id","decay_n_text").attr("class","caption")
-            d3.select("#decay_n_text").append("tspan").attr("id","link_decay_n")
-                .attr("class","href").attr("x", 4 * display.scale).attr("y", 122 * display.scale)
-                .style("font-size", 3 * display.scale + "px")
-                .on("click", function(){
-                    nucleus.decay("n");
-                    questions.current.setNuclide();
-                }).text("(n) Neutron-Emission Decay");
-            d3.select("#decay_n_text").append("tspan")
-                .attr("x", 4 * display.scale).attr("y", 126 * display.scale).style("font-size", 2.3 * display.scale + "px")
-                .text("• Eject a neutron:");
-            new Neutron().attr("id","n_decay_neutron").appendTo(d3.select("#specifics"));
-            d3.select("#n_decay_neutron").attr("transform","translate(" + 25 * display.scale + "," + 125 * display.scale + ") scale(" + 1.8 * display.scale + ")");
+            decayPanel("n", "n", 4, 122, "(n) Neutron-Emission")
+                .line(4, 126, 2.3, "• Eject a neutron:")
+                .graphic(new Neutron(), "n_decay_neutron", 25, 125, 1.8, 1.62);
+
+            // Beta decay panels share a column; bx is its left edge (text start)
+            var bx = 46.7;
 
             // Beta-Minus Decay
-            d3.select("#specifics").append("text").attr("id","decay_bm_text").attr("class","caption")
-            d3.select("#decay_bm_text").append("tspan").attr("id","link_decay_bm")
-                .attr("class","href").attr("x", 50 * display.scale).attr("y", 90 * display.scale)
-                .style("font-size", 3 * display.scale + "px")
-                .on("click", function(){
-                    nucleus.decay("b-");
-                    questions.current.setNuclide();
-                }).text("(β-) Beta-Minus Decay");
-            d3.select("#decay_bm_text").append("tspan")
-                .attr("x", 50 * display.scale).attr("y", 94 * display.scale).style("font-size", 2.3 * display.scale + "px")
-                .text("• Convert a neutron to a proton:");
-            d3.select("#decay_bm_text").append("tspan")
-                .attr("x", 87.4 * display.scale).attr("y", 93.5 * display.scale).style("font-size", 2.3 * display.scale + "px")
-                .text("→");
-            d3.select("#decay_bm_text").append("tspan")
-                .attr("x", 50 * display.scale).attr("y", 98 * display.scale).style("font-size", 2.3 * display.scale + "px")
-                .text("• Eject an electron:");
-            d3.select("#decay_bm_text").append("tspan")
-                .attr("x", 50 * display.scale).attr("y", 102 * display.scale).style("font-size", 2.3 * display.scale + "px")
-                .text("• Eject an electron antineutrino:");
-            new Neutron().attr("id","bm_decay_neutron").appendTo(d3.select("#specifics"));
-            d3.select("#bm_decay_neutron").attr("transform","translate(" + 85 * display.scale + "," + 93 * display.scale + ") scale(" + 1.8 * display.scale + ")");
-            new Proton().attr("id","bm_decay_proton").appendTo(d3.select("#specifics"));
-            d3.select("#bm_decay_proton").attr("transform","translate(" + 92 * display.scale + "," + 93 * display.scale + ") scale(" + 1.8 * display.scale + ")");
-            new Electron().attr("id","bm_decay_electron").appendTo(d3.select("#specifics"));
-            d3.select("#bm_decay_electron").attr("transform","translate(" + 72 * display.scale + "," + 97 * display.scale + ") scale(" + 3.2 * display.scale + ")");
-            new ElectronAntiNeutrino().attr("id","bm_decay_electronantineutrino").appendTo(d3.select("#specifics"));
-            d3.select("#bm_decay_electronantineutrino").attr("transform","translate(" + 85 * display.scale + "," + 101 * display.scale + ") scale(" + 7 * display.scale + ")");
+            decayPanel("bm", "b-", bx, 90, "(β-) Beta-Minus")
+                .line(bx, 94, 2.3, "• Convert: neutron to proton")
+                .line(bx + 33.6, 93.5, 2.3, "→")
+                .line(bx, 98, 2.3, "• Eject an electron:")
+                .line(bx, 102, 2.3, "• Eject an electron antineutrino:")
+                .graphic(new Neutron(), "bm_decay_neutron", bx + 31.2, 93, 1.8, 1.62)
+                .graphic(new Proton(), "bm_decay_proton", bx + 38.2, 93, 1.8, 1.8)
+                .graphic(new Electron(), "bm_decay_electron", bx + 22, 97, 3.2, 1.28)
+                .graphic(new ElectronAntiNeutrino(), "bm_decay_electronantineutrino", bx + 35, 101, 7, 1.4);
 
             // Beta-Plus Decay
-            d3.select("#specifics").append("text").attr("id","decay_bp_text").attr("class","caption")
-            d3.select("#decay_bp_text").append("tspan").attr("id","link_decay_bp")
-                .attr("class","href").attr("x", 50 * display.scale).attr("y", 115 * display.scale)
-                .style("font-size", 3 * display.scale + "px")
-                .on("click", function(){
-                    nucleus.decay("b+");
-                    questions.current.setNuclide();
-                }).text("(β+) Beta-Plus Decay");
-            d3.select("#decay_bp_text").append("tspan")
-                .attr("x", 50 * display.scale).attr("y", 119 * display.scale).style("font-size", 2.3 * display.scale + "px")
-                .text("• Convert a proton to a neutron:");
-            d3.select("#decay_bp_text").append("tspan")
-                .attr("x", 87.5 * display.scale).attr("y", 118.5 * display.scale).style("font-size", 2.3 * display.scale + "px")
-                .text("→");
-            d3.select("#decay_bp_text").append("tspan")
-                .attr("x", 50 * display.scale).attr("y", 123 * display.scale).style("font-size", 2.3 * display.scale + "px")
-                .text("• Eject a positron (anti-electron):");
-            d3.select("#decay_bp_text").append("tspan")
-                .attr("x", 50 * display.scale).attr("y", 127 * display.scale).style("font-size", 2.3 * display.scale + "px")
-                .text("• Eject an electron neutrino:");
-            new Proton().attr("id","bp_decay_proton").appendTo(d3.select("#specifics"));
-            d3.select("#bp_decay_proton").attr("transform","translate(" + 85 * display.scale + "," + 118 * display.scale + ") scale(" + 1.8 * display.scale + ")");
-            new Neutron().attr("id","bp_decay_neutron").appendTo(d3.select("#specifics"));
-            d3.select("#bp_decay_neutron").attr("transform","translate(" + 92 * display.scale + "," + 118 * display.scale + ") scale(" + 1.8 * display.scale + ")");
-            new Positron().attr("id","bp_decay_positron").appendTo(d3.select("#specifics"));
-            d3.select("#bp_decay_positron").attr("transform","translate(" + 85.5 * display.scale + "," + 122.5 * display.scale + ") scale(" + 3.2 * display.scale + ")");
-            new ElectronNeutrino().attr("id","bp_decay_electronneutrino").appendTo(d3.select("#specifics"));
-            d3.select("#bp_decay_electronneutrino").attr("transform","translate(" + 81 * display.scale + "," + 126 * display.scale + ") scale(" + 7 * display.scale + ")");
+            decayPanel("bp", "b+", bx, 115, "(β+) Beta-Plus")
+                .line(bx, 119, 2.3, "• Convert: proton to neutron")
+                .line(bx + 33.7, 118.5, 2.3, "→")
+                .line(bx, 123, 2.3, "• Eject a positron (anti-electron):")
+                .line(bx, 127, 2.3, "• Eject an electron neutrino:")
+                .graphic(new Proton(), "bp_decay_proton", bx + 31.2, 118, 1.8, 1.8)
+                .graphic(new Neutron(), "bp_decay_neutron", bx + 38.2, 118, 1.8, 1.62)
+                .graphic(new Positron(), "bp_decay_positron", bx + 35.5, 122.5, 3.2, 1.28)
+                .graphic(new ElectronNeutrino(), "bp_decay_electronneutrino", bx + 31, 126, 7, 1.4);
 
-            // Reset
-            d3.select("#specifics").append("text").append("tspan").attr("id","link_reset")
-                .attr("class","href").attr("x", 109 * display.scale).attr("y", 127.6 * display.scale)
-                .style("font-size", 2.5 * display.scale + "px")
-                .on("click", function(){
-                    nucleus.setNuclide(matter.elements[6].nuclides[6]);                    
-                    questions.current.setNuclide();
-                }).text("Reset (to Carbon-12)");
+            // Size each panel's box to its text and illustrations, then give boxes in a column a common width
+            var column_right = {};
+            panels.forEach(function(panel){
+                var b = panel.text.node().getBBox();
+                var box = [b.x / s, b.y / s, (b.x + b.width) / s, (b.y + b.height) / s];
+                panel.extents.forEach(function(e){
+                    box = [Math.min(box[0], e[0]), Math.min(box[1], e[1]), Math.max(box[2], e[2]), Math.max(box[3], e[3])];
+                });
+                panel.box = [panel.x - pad, box[1] - pad, box[2] + pad, box[3] + pad];
+                column_right[panel.x] = Math.max(column_right[panel.x] || 0, panel.box[2]);
+            });
+            panels.forEach(function(panel){
+                var b = panel.box;
+                panel.bg.attr("x", b[0] * s).attr("y", b[1] * s)
+                    .attr("width", (column_right[panel.x] - b[0]) * s).attr("height", (b[3] - b[1]) * s);
+            });
+
+            // Move the beta-plus panel up so the gutter between the beta panels matches the
+            // gutter between the alpha and proton-emission panels in the first column
+            var gutter = panels.p.box[1] - panels.a.box[3];
+            var dy = (panels.bm.box[3] + gutter) - panels.bp.box[1];
+            panels.bp.g.attr("transform", "translate(0," + dy * s + ")");
 
             d3.select("#specifics").append("path")
                 .attr("d",pathString([137, 12.4, 189, 12.4]))
