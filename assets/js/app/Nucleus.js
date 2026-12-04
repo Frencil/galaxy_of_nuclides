@@ -322,11 +322,13 @@ Nucleus.prototype._decayModes = [
 // flight further decays are ignored (returning false).
 Nucleus.prototype.decay = function(modes, test, callback){
     if (typeof test == "undefined"){ var test = false; }
+    // While a captured electron is in flight the nucleus is mid-decay: ignore further decays
+    if (!test && this.absorbing){ return false; }
     var p = this.count.proton;
     var n = this.count.neutron;
     var ejecta = [];
     var absorbed = [];
-    var departing = []; // Existing nucleons that leave the nucleus (fission), removed before it is updated
+    var fission = null; // The chosen split (see fissionSplit), if fissioning
     if (typeof modes == 'string'){ modes = [modes]; }
     for (var m in modes){
         var mode = modes[m];
@@ -352,18 +354,12 @@ Nucleus.prototype.decay = function(modes, test, callback){
             break;
         case 'sf': // Spontaneous Fission: possible from Z = 90 up. The split is random (see fissionSplit);
                    // a test checks that the most likely split gives two nuclides in the dataset.
+            // Only the split is chosen here; the nucleons that leave are picked in finish (below), once
+            // the decay is sure to go ahead, so a decay that doesn't happen never disturbs the nucleus.
             var split = (p >= 90) ? this.fissionSplit(p, n, !test) : null;
             if (split == null){ return false; }
             p = split.heavy[0]; n = split.heavy[1];
-            if (!test){
-                // The lighter fragment and free neutrons are made of this nucleus's own nucleons, so they
-                // leave from exactly where they are
-                var parts = this.fissionParticles(split);
-                departing = departing.concat(parts.fragment, parts.neutrons);
-                ejecta.push(new Nucleus(matter.elements[split.light[0]].nuclides[split.light[1]])
-                    .attr("show_labels", true).adopt(parts.fragment, parts.angle));
-                parts.neutrons.forEach(function(d){ d.eject_from = [d.x, d.y]; ejecta.push(d); });
-            }
+            fission = split;
             break;
         case 'p':
             p -= 1; // Proton Emission
@@ -382,15 +378,20 @@ Nucleus.prototype.decay = function(modes, test, callback){
     if (test){
         return matter.nuclideExists(p, n);
     } else {
-        if (this.absorbing){
-            return false;
-        }
         if (!matter.nuclideExists(p, n)){
             console.log("Unable to decay: " + modes + "; target nuclide outside of dataset");
         } else {
             var nucleus = this, target = matter.elements[p].nuclides[n];
             var finish = function(){
-                departing.forEach(function(d){ nucleus.remove(d); });
+                if (fission != null){
+                    // The lighter fragment and free neutrons are made of this nucleus's own nucleons, so
+                    // they leave from exactly where they are; the heavier fragment is what remains
+                    var parts = nucleus.fissionParticles(fission);
+                    ejecta.push(new Nucleus(matter.elements[fission.light[0]].nuclides[fission.light[1]])
+                        .attr("show_labels", true).adopt(parts.fragment, parts.angle));
+                    parts.neutrons.forEach(function(d){ d.eject_from = [d.x, d.y]; ejecta.push(d); });
+                    parts.fragment.concat(parts.neutrons).forEach(function(d){ nucleus.remove(d); });
+                }
                 nucleus.setNuclide(target);
                 nucleus.restart();
                 for (var e in ejecta){

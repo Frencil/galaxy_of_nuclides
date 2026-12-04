@@ -72,26 +72,31 @@ questions.cache['how_do_atoms_decay'] = {
         return observed;
     },
 
-    // The id of the card that directly performs a decay mode (NUBASE code), or null if none does
-    modeCard: function(mode){
-        var cards = { "A": "a", "B-": "bm", "B+": "bp", "e+": "bp", "EC": "ec", "SF": "sf", "p": "p", "n": "n" };
-        return cards[mode] || null;
+    // The ids of the cards that directly perform a decay mode (NUBASE code), as an array (empty if none
+    // does). B+ is beta-plus and/or electron capture, so it performs both of those cards.
+    modeCards: function(mode){
+        var cards = { "A": ["a"], "B-": ["bm"], "B+": ["bp", "ec"], "e+": ["bp"], "EC": ["ec"], "SF": ["sf"],
+                      "p": ["p"], "n": ["n"] };
+        return cards[mode] || [];
     },
 
-    // The id of the card for a nuclide's primary decay mode, or null if there is no such card
-    primaryCard: function(nuclide){
-        var primary = nuclide.primaryDecayMode();
-        return (primary == null) ? null : this.modeCard(primary.mode);
+    // The ids of the cards for a nuclide's primary decay mode, as { card id: true }: marked with a star
+    primaryCards: function(nuclide){
+        var cards = {}, primary = nuclide.primaryDecayMode();
+        if (primary != null){
+            this.modeCards(primary.mode).forEach(function(card){ cards[card] = true; });
+        }
+        return cards;
     },
 
-    // The ids of the cards for a nuclide's other decay modes, as { card id: true }, leaving out the
-    // primary mode's card
+    // The ids of the cards for a nuclide's other observed decay modes, as { card id: true }: marked with
+    // a circle. This is every observed card (see observedCards) the primary mode doesn't cover, so a card
+    // implied only by a beta-delayed mode (e.g. B-n with no B- listed) is marked too.
     secondaryCards: function(nuclide){
-        var cards = {}, primary = this.primaryCard(nuclide), question = this;
-        nuclide.decay_modes.slice(1).forEach(function(dm){
-            var card = question.modeCard(dm.mode);
-            if (card != null && card != primary){ cards[card] = true; }
-        });
+        var cards = {}, observed = this.observedCards(nuclide), primary = this.primaryCards(nuclide);
+        for (var card in observed){
+            if (!primary[card]){ cards[card] = true; }
+        }
         return cards;
     },
 
@@ -156,13 +161,13 @@ questions.cache['how_do_atoms_decay'] = {
                 // clickable, at 60% opacity if the nuclide isn't observed to decay that way. A star marks
                 // the card for the nuclide's primary decay mode, and a circle the cards for its other modes.
                 var nucleus = this.bignucleus;
-                var observed = this.observedCards(nucleus.nuclide), primary = this.primaryCard(nucleus.nuclide);
+                var observed = this.observedCards(nucleus.nuclide), primary = this.primaryCards(nucleus.nuclide);
                 var secondary = this.secondaryCards(nucleus.nuclide);
                 for (var card in this.decay_cards){
                     var possible = nucleus.decay(this.decay_cards[card], true);
                     d3.select("#decay_" + card).classed("disabled", !possible)
                         .classed("unobserved", possible && !observed[card]);
-                    d3.select("#decay_" + card + "_star").style("display", (card == primary) ? null : "none");
+                    d3.select("#decay_" + card + "_star").style("display", primary[card] ? null : "none");
                     d3.select("#decay_" + card + "_circle").style("display", secondary[card] ? null : "none");
                 }
 
@@ -513,7 +518,9 @@ questions.cache['how_do_atoms_decay'] = {
                 var has_bplus = modes.some(function(dm){ return dm.mode == "B+"; });
                 var question = questions.cache.how_do_atoms_decay;
                 modes.forEach(function(dm, i){
-                    var x = card_x + ((isDelayed(dm.mode) || (has_bplus && (dm.mode == "EC" || dm.mode == "e+"))) ? indent : 0);
+                    // Nested rows: beta-delayed modes, and the e+/EC breakdown of a listed B+
+                    var nested = isDelayed(dm.mode) || (has_bplus && (dm.mode == "EC" || dm.mode == "e+"));
+                    var x = card_x + (nested ? indent : 0);
                     var row_y = (first + i * spacing) * s;
                     // Unmeasured branches read "unknown", in italics
                     observed_content.append("text").attr("class", "caption")
@@ -522,13 +529,13 @@ questions.cache['how_do_atoms_decay'] = {
                         .style("font-style", (dm.percent === null) ? "italic" : null)
                         .text(formatPercent(dm));
                     // Each row's marker sits in a column wide enough for the star: a star for the primary mode
-                    // (listed first), a circle for other modes that have a card, otherwise a bullet
+                    // (listed first), a circle for other top-level modes that have a card, otherwise a bullet
                     var marker_w = 2 * star_radius + marker_gap;
                     var cx = x + star_radius, cy = row_y / s - 0.36 * row_size;
                     if (i == 0){
                         observed_content.append("path").attr("class", "decay_star")
                             .attr("d", starPath(cx, cy, star_radius));
-                    } else if (question.modeCard(dm.mode) != null){
+                    } else if (!nested && question.modeCards(dm.mode).length){
                         observed_content.append("circle").attr("class", "decay_star")
                             .attr("cx", cx * s).attr("cy", cy * s).attr("r", circle_radius * s);
                     } else {
