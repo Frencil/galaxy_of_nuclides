@@ -1,6 +1,6 @@
 "use strict";
 
-var cacheKey = "2026-12-04T12:25:55";
+var cacheKey = "2026-12-04T14:58:35";
 
 // Initialize master data object for matter
 var matter = {
@@ -77,7 +77,7 @@ function loadElements(callback) {
 function loadNuclides(callback){
     d3.csv("assets/data/nuclides.csv?r=" + cacheKey, function(d) {
         var n = new Nuclide().setProtons(d.protons).setNeutrons(d.neutrons).setHalflife(d.halflife);
-        if (typeof d.caption != "undefined"){ n.setCaption(d.caption); }
+        if (typeof d.decay_modes != "undefined"){ n.setDecayModes(d.decay_modes); }
         return n;
     }).then(function(rows) {
         rows = csvRows(rows);
