@@ -101,11 +101,52 @@ tspan.href:hover
   fill: rgb(115, 187, 209);
 }
 
-tspan.href_disabled
-{
-  text-decoration: underline;
-  fill: rgb(56,72,77);
+/* Decay mode panels on "How do Atoms Decay?": the background rect is the only hit target,
+   so clicks on the text or particle illustrations inside still land on the panel. */
+g.decay_panel {
   cursor: pointer;
+  user-select: none;
+}
+g.decay_panel * {
+  pointer-events: none;
+}
+g.decay_panel rect.decay_panel_bg {
+  fill: rgba(0, 61, 58, 0.5);
+  stroke: rgb(127, 127, 127);
+  stroke-width: 1px;
+  pointer-events: all;
+}
+g.decay_panel:hover rect.decay_panel_bg {
+  fill: rgb(0, 61, 58);
+}
+g.decay_panel.unobserved {
+  opacity: 0.6;
+}
+g.decay_panel.disabled {
+  cursor: not-allowed;
+  opacity: 0.25;
+}
+g.decay_panel.disabled:hover rect.decay_panel_bg {
+  fill: rgba(0, 61, 58, 0.5);
+}
+tspan.decay_panel_title {
+  font-weight: bold;
+}
+/* Observed decay modes card on "How do Atoms Decay?" (informational, not a button) */
+rect.observed_decay_card {
+  fill: rgb(30, 17, 0);
+  stroke: rgb(127, 127, 127);
+  stroke-width: 1px;
+}
+path.decay_star,
+circle.decay_star {
+  fill: rgb(255, 255, 255);
+  stroke: none;
+}
+path.observed_decay_rule {
+  fill: none;
+  stroke: rgb(127, 127, 127);
+  stroke-width: 1px;
 }
 
 tspan.qhref
