@@ -10,6 +10,13 @@ var display = {
     available_width:  0,
     available_height: 0,
 
+    // Layout mode (set by computeScale in setup.js). When collapsing either side column (questions on the
+    // left, time slider on the right) gives a larger scale, and the full layout's scale is below
+    // collapse_below_scale, that column becomes an overlay that slides in from its edge, opened by a
+    // button in the bottom corner. Then only w (of area.w) units are shown, starting offset_x units in.
+    collapse_below_scale: 5,
+    layout: { collapse_left: false, collapse_right: false, offset_x: 0, w: 256 },
+
     nuclides_per_row: 0,
 
     // proton values for whichever element currently shown (or to be shown next) in the "What is {$element}?" question
@@ -27,7 +34,7 @@ var display = {
         
         // questions - show dynamic list of question links as main navigation
         questions: {
-            x: 0, y: 28, w: 44, h: 108,
+            x: 0, y: 28, w: 44, h: 108, overlay: "left",
             regions: {
                 credit:   { x: 0, y: 108, w: 44, h: 24 }
             }
@@ -38,7 +45,7 @@ var display = {
             x: 192, y: 0, w: 64, h: 160,
             regions: {
                 detail: { x: 0, y: 0, w: 44, h: 28 },
-                slider: { x: 44, y: 0, w: 20, h: 160 }
+                slider: { x: 44, y: 0, w: 20, h: 160, overlay: "right" }
             }
         },
         
@@ -373,7 +380,7 @@ var display = {
                 .appendTo(d3.select("#nuclide_hover_info"));
 
             // Position and show
-            var x_limit = (display.regions.stage.w + display.regions.key.regions.slider.w) * display.scale;
+            var x_limit = (display.regions.stage.w + (display.layout.collapse_right ? 0 : display.regions.key.regions.slider.w)) * display.scale;
             var x = transform[0] + (transform[2] * 1.1);
             if ((x + w) > x_limit){
                 x = transform[0] - w - (transform[2] * 0.1)
@@ -420,7 +427,7 @@ var display = {
         var exp = Math.floor(this.elapsed_time_exp);
         var base = Math.pow(10, this.elapsed_time_exp - Math.floor(this.elapsed_time_exp));
         var t = new Time(base, exp);
-        var numerical = '[em3]None[em3][sml] (change with the slider →)[sml]';
+        var numerical = '[em3]None[em3][sml] (change with the slider ' + (display.layout.collapse_right ? '⏲)' : '→)') + '[sml]';
         if (this.elapsed_time_exp != null){
             numerical = '[em3]' + t.repNumerical() + '[em3]';
         }
@@ -442,6 +449,18 @@ var display = {
                 new Caption().text(caption).x(2.5).y(11).lineHeight(3).appendTo(d3.select("#key_elapsed_time_caption"));
             }
         }
+    },
+
+    // Side column overlays (collapsed layout only): open one side ("left" or "right"), closing the other,
+    // or pass null to close both. An open column's button is hidden while it is open.
+    openColumn: function(side){
+        ["left", "right"].forEach(function(s){
+            d3.select("#column_" + s).classed("open", s == side);
+            d3.select("#open_" + s).classed("hidden", s == side);
+        });
+    },
+    closeColumns: function(){
+        display.openColumn(null);
     }
 
 };
@@ -565,7 +584,7 @@ display.regions.curtain.draw = function(){
         .style("opacity",1)
         .append("rect")
         .attr("x", 0).attr("y", 0)
-        .attr("width", display.scale * display.regions.curtain.w)
+        .attr("width", display.scale * display.layout.w)
         .attr("height", display.scale * display.regions.curtain.h)
         .attr("fill", "rgb(0,0,0)");
     d3.select("#curtain")
@@ -573,7 +592,7 @@ display.regions.curtain.draw = function(){
         .attr("id", "curtain_text")
         .attr("text-anchor", "middle")
         .attr("fill", "rgb(255,255,255)")
-        .attr("x", display.scale * (display.regions.curtain.w / 2))
+        .attr("x", display.scale * (display.layout.w / 2))
         .attr("y", display.scale * (display.regions.curtain.h / 2))
         .style("font-size", (6 * display.scale) + "px")
         .text("loading..");
@@ -581,12 +600,18 @@ display.regions.curtain.draw = function(){
 
 // Draw Questions
 display.regions.questions.draw = function(){
+    // The rule on the right edge (the overlay's border stands in for it when collapsed)
+    if (!display.layout.collapse_left){
+        d3.select("#questions").append("path")
+            .attr("d",pathString([44, 0, 44, 131]))
+            .attr("stroke","#FFFFFF").style("stroke-width","1")
+            .attr("fill","none");
+    }
+    // The top content (home link, rule, question list) sits just below the title bar in the full layout;
+    // in the collapsed layout, where the column is a full-height overlay, it moves up near the top
+    var top = display.layout.collapse_left ? -24 : 0;
     d3.select("#questions").append("path")
-        .attr("d",pathString([44, 0, 44, 131]))
-        .attr("stroke","#FFFFFF").style("stroke-width","1")
-        .attr("fill","none");
-    d3.select("#questions").append("path")
-        .attr("d",pathString([0, 6, 44, 6]))
+        .attr("d",pathString([0, top + 6, 44, top + 6]))
         .attr("stroke","#FFFFFF").style("stroke-width","1")
         .attr("fill","none");
     d3.select("#questions").append("path")
@@ -595,7 +620,7 @@ display.regions.questions.draw = function(){
         .attr("fill","none");
     d3.select("#questions").append("text").append("tspan")
         .attr("class", "qhref")
-        .attr("x", 1.5 * display.scale).attr("y", 3 * display.scale)
+        .attr("x", 1.5 * display.scale).attr("y", (top + 3) * display.scale)
         .style("font-size", (3 * display.scale) + "px")
         .style("font-weight", "bold")
         .text("What is Nuclides.org?")
@@ -603,7 +628,7 @@ display.regions.questions.draw = function(){
             questions.call("what_is_nuclides_org");
         });
     d3.select("#questions").append("text")
-        .attr("id", "qlist").attr("y", 11.5 * display.scale);
+        .attr("id", "qlist").attr("y", (top + 11.5) * display.scale);
 };
 
 // Draw Questions / Credit
@@ -654,24 +679,11 @@ display.regions.questions.regions.credit.draw = function(){
 };
 
 // Draw Key
+// The detail and slider brackets are drawn by those regions; the key draws only the double line joining
+// them, which is left out when the slider is a separate overlay column
 display.regions.key.draw = function(){
+    if (display.layout.collapse_right){ return; }
     var key_brackets = d3.select("#key").append("g").attr("id", "key_brackets");
-    key_brackets.append("path")
-        .attr("d",pathString([3, 1, 1, 1, 1, 27, 3, 27]))
-        .attr("stroke","#FFFFFF").style("stroke-width","1")
-        .attr("fill","none");
-    key_brackets.append("path")
-        .attr("d",pathString([41, 1, 43, 1, 43, 27, 41, 27]))
-        .attr("stroke","#FFFFFF").style("stroke-width","1")
-        .attr("fill","none");
-    key_brackets.append("path")
-        .attr("d",pathString([47, 1, 45, 1, 45, 159, 47, 159]))
-        .attr("stroke","#FFFFFF").style("stroke-width","1")
-        .attr("fill","none");
-    key_brackets.append("path")
-        .attr("d",pathString([61, 1, 63, 1, 63, 159, 61, 159]))
-        .attr("stroke","#FFFFFF").style("stroke-width","1")
-        .attr("fill","none");
     key_brackets.append("path")
         .attr("d",pathString([43, 13, 45, 13]))
         .attr("stroke","#FFFFFF").style("stroke-width","1")
@@ -684,6 +696,15 @@ display.regions.key.draw = function(){
 
 // Draw Key / Detail
 display.regions.key.regions.detail.draw = function(){
+    var brackets = d3.select("#detail").append("g");
+    brackets.append("path")
+        .attr("d",pathString([3, 1, 1, 1, 1, 27, 3, 27]))
+        .attr("stroke","#FFFFFF").style("stroke-width","1")
+        .attr("fill","none");
+    brackets.append("path")
+        .attr("d",pathString([41, 1, 43, 1, 43, 27, 41, 27]))
+        .attr("stroke","#FFFFFF").style("stroke-width","1")
+        .attr("fill","none");
     var g = d3.select("#detail").append("g").attr("id","key_elapsed_time");
     g.append("text")
         .attr("fill", "rgb(255,255,255)")
@@ -706,6 +727,18 @@ display.regions.key.regions.detail.draw = function(){
 
 // Draw Key / Slider
 display.regions.key.regions.slider.draw = function(){
+    // Brackets on both sides (left out in the collapsed layout's overlay column)
+    if (!display.layout.collapse_right){
+        var brackets = d3.select("#slider").append("g");
+        brackets.append("path")
+            .attr("d",pathString([3, 1, 1, 1, 1, 159, 3, 159]))
+            .attr("stroke","#FFFFFF").style("stroke-width","1")
+            .attr("fill","none");
+        brackets.append("path")
+            .attr("d",pathString([17, 1, 19, 1, 19, 159, 17, 159]))
+            .attr("stroke","#FFFFFF").style("stroke-width","1")
+            .attr("fill","none");
+    }
 
     var y_margin = 15; // units on top and bottom of scales (also governs slider y-bounds)
     var region_w = display.regions.key.regions.slider.w;

@@ -1,6 +1,6 @@
 "use strict";
 
-var cacheKey = "2026-12-05T11:31:57";
+var cacheKey = "2026-12-05T12:51:07";
 
 // Initialize master data object for matter
 var matter = {
@@ -43,6 +43,7 @@ function setup(){
                     questions.finalize();
                     display.transition_speed = 0.8;
                     display.ready = true;
+                    d3.select("#column_overlays").style("display", null);
                     d3.select("#curtain_text").text("welcome!");
                     d3.select("#curtain").transition().duration(1000).style("opacity",0);
                     d3.timeout(function(){
@@ -104,7 +105,12 @@ function pathString(path){
     return result;
 }
 
-// Scale that fits the full layout area into the viewport (never below 1)
+// Choose the layout (see display.layout) and return the scale that fits it into the viewport (never
+// below 1). Each side column can collapse into an overlay on its own: of the four layouts (neither,
+// right only, left only, or both collapsed) the one with the largest scale wins, and among those tied
+// for it (e.g. when the viewport's height limits the scale) the widest, so columns stay expanded
+// wherever they fit. Nothing collapses if the full layout's scale is at least
+// display.collapse_below_scale.
 function computeScale(){
     display.available_width = window.innerWidth
         || document.documentElement.clientWidth
@@ -112,35 +118,107 @@ function computeScale(){
     display.available_height = window.innerHeight
         || document.documentElement.clientHeight
         || document.getElementsByTagName('body')[0].clientHeight;
-    return Math.max( Math.min( display.available_width / display.area.w,
-                               display.available_height / display.area.h ), 1 );
+    var vw = display.available_width, vh = display.available_height;
+    var left = display.regions.questions.w, right = display.regions.key.regions.slider.w;
+    var layouts = [ { left: false, right: false }, { left: false, right: true },
+                    { left: true,  right: false }, { left: true,  right: true } ];
+    layouts.forEach(function(l){
+        l.w = display.area.w - (l.left ? left : 0) - (l.right ? right : 0);
+        l.scale = Math.min(vw / l.w, vh / display.area.h);
+    });
+    var best = layouts[0];
+    if (best.scale < display.collapse_below_scale){
+        layouts.forEach(function(l){
+            // Listed widest first, so a layout replaces the best only if it's clearly larger in scale
+            if (l.scale > best.scale * 1.001){ best = l; }
+        });
+    }
+    display.layout = { collapse_left: best.left, collapse_right: best.right,
+                       offset_x: best.left ? left : 0, w: best.w };
+    return Math.max(best.scale, 1);
 }
 
-// Size the SVG for the current scale, purge all top-level <g>, and rebuild the region groups, the
-// curtain, and the title (from the logo, which must already be loaded into display.logo_xml)
+// Collapsed layout: build the collapsed side column overlays and the buttons that open and close them,
+// positioned level with the SVG (see positionColumnOverlays). Each column is an HTML panel (so it can blur what's behind it) holding its
+// own SVG, into which its region is drawn. Hidden until the application has loaded.
+function buildColumnOverlays(){
+    var s = display.scale;
+    var container = d3.select("body").append("div").attr("id", "column_overlays")
+        .style("display", display.ready ? null : "none");
+    positionColumnOverlays();
+    var buttonSize = function(button, w, h, font){
+        button.style("width", w * s + "px").style("height", h * s + "px").style("font-size", font * s + "px");
+    };
+    [ { side: "left",  w: display.regions.questions.w,           label: "?",       title: "Questions" },
+      { side: "right", w: display.regions.key.regions.slider.w,  label: "⏲\uFE0E", title: "Elapsed time slider" }
+    ].filter(function(c){ return display.layout["collapse_" + c.side]; }).forEach(function(c){
+        var column = container.append("div").attr("id", "column_" + c.side).attr("class", "side_column " + c.side)
+            .style("width", c.w * s + "px").style("height", display.area.h * s + "px");
+        column.append("svg").attr("id", "column_" + c.side + "_svg")
+            .attr("width", c.w * s).attr("height", display.area.h * s);
+        // The close button's × is drawn (not a text glyph) so it sits exactly centered in any font
+        var close = column.append("button").attr("class", "column_button close " + c.side)
+            .attr("title", "Close").attr("aria-label", "Close")
+            .style("top", 1.5 * s + "px")
+            .on("click", function(){ display.closeColumns(); });
+        var cross = close.append("svg").attr("viewBox", "0 0 10 10")
+            .attr("width", 4 * s).attr("height", 4 * s);
+        cross.append("path").attr("d", "M2,2L8,8M8,2L2,8");
+        buttonSize(close, 10, 10, 6);
+        var open = container.append("button").attr("id", "open_" + c.side).attr("class", "column_button open " + c.side)
+            .attr("title", c.title).text(c.label)
+            .style("bottom", 1.5 * s + "px")
+            .on("click", function(){ display.openColumn(c.side); });
+        buttonSize(open, 10, 10, 6);
+    });
+}
+
+// Keep the side column overlays (if any) level with the SVG, but spanning the full width of the
+// viewport: the SVG is centered, and when its height limits the scale there are empty margins beside it.
+// The buttons and columns sit at the viewport's edges rather than over the content's edges.
+function positionColumnOverlays(){
+    var svg = document.getElementById("galaxy_of_nuclides").getBoundingClientRect();
+    d3.select("#column_overlays")
+        .style("left", "0px").style("top", svg.top + "px")
+        .style("width", document.documentElement.clientWidth + "px").style("height", svg.height + "px");
+}
+
+// Size the SVG for the current scale and layout, purge all top-level <g> (and any side column overlays),
+// and rebuild the region groups, the curtain, and the title (from the logo, which must already be loaded
+// into display.logo_xml)
 function buildRegions(){
     d3.select("#galaxy_of_nuclides")
-        .style("width", (display.area.w * display.scale) + "px")
+        .style("width", (display.layout.w * display.scale) + "px")
         .style("height", (display.area.h * display.scale) + "px");
     d3.selectAll("g").remove();
+    d3.select("#column_overlays").remove();
+    if (display.layout.collapse_left || display.layout.collapse_right){ buildColumnOverlays(); }
 
-    // Initialize all defined regions
-    var initRegions = function(regions, parent){
+    // Initialize all defined regions. A region marked as an overlay whose side is collapsed is drawn into
+    // its side column's SVG instead. When the left column is collapsed, top-level regions shift left past
+    // it; the title, curtain and stage, which start at or inside that column, start at the left edge.
+    var initRegions = function(regions, parent, top){
         for (var region in regions){
             (function(region){
-                var r = regions[region];
-                var translate = "translate(" + r.x * display.scale + ","
+                var r = regions[region], x = r.x, p = parent;
+                if (r.overlay && display.layout["collapse_" + r.overlay]){
+                    p = "#column_" + r.overlay + "_svg";
+                    x = 0;
+                } else if (top){
+                    x = Math.max(0, r.x - display.layout.offset_x);
+                }
+                var translate = "translate(" + x * display.scale + ","
                                              + r.y * display.scale + ")";
-                d3.select(parent).append("g")
+                d3.select(p).append("g")
                     .attr("id", region)
                     .attr("transform", translate);
                 if (r.regions !== undefined){
-                    initRegions(r.regions, '#' + region);
+                    initRegions(r.regions, '#' + region, false);
                 }
             })(region);
         }
     };
-    initRegions(display.regions, "svg");
+    initRegions(display.regions, "#galaxy_of_nuclides", true);
 
     display.regions.curtain.draw();
     display.regions.title.draw(document.importNode(display.logo_xml.documentElement, true));
@@ -210,8 +288,12 @@ window.addEventListener("resize", scheduleRerender);
 function rerenderApplication(){
     // Wait until the initial load, and any question navigation, has finished
     if (!display.ready || questions.next != null){ scheduleRerender(); return; }
-    var scale = computeScale();
-    if (Math.abs(scale - display.scale) < 0.001){ return; }
+    var previous = display.layout, scale = computeScale();
+    if (Math.abs(scale - display.scale) < 0.001 && previous.collapse_left == display.layout.collapse_left
+        && previous.collapse_right == display.layout.collapse_right){
+        positionColumnOverlays();
+        return;
+    }
 
     // Capture state
     var question = questions.current;

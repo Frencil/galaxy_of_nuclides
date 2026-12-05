@@ -33,7 +33,9 @@ Questions.prototype.call = function(question_id, callback, state){
         console.log("Attempted to call invalid question ID: " + question_id);
         callback();
     }
-    // Interrupt all in-progress transitions and null out the next question
+    // Close any open side column (collapsed layout), interrupt all in-progress transitions and null out
+    // the next question
+    display.closeColumns();
     d3.select("#stage").selectAll("*").interrupt();
     this.next = null;
     // Fetch the question
