@@ -1,6 +1,6 @@
 "use strict";
 
-var cacheKey = "2026-12-05T12:51:07";
+var cacheKey = "2026-12-05T13:07:26";
 
 // Initialize master data object for matter
 var matter = {
@@ -313,23 +313,28 @@ function rerenderApplication(){
     d3.select("#curtain").style("display", "none");
     drawRegions(display.regions);
 
-    // Restore the elapsed time (moving the slider without leaving it highlighted)
-    if (elapsed_time_exp != null){
-        display.time_slider.slideToExponent(elapsed_time_exp);
-        display.time_slider.highlightSlider(false);
-    }
-    display.setElapsedTimeExp(elapsed_time_exp);
-
     // Reload the question without transitions or a new history entry. questions.current is reset so the
     // reload treats the key's scales (redrawn hidden) as needing to be shown.
     var transition_speed = display.transition_speed;
     display.transition_speed = 0;
     questions.current = questions.cache.setup;
     if (question.element_specific){ display.next_element = display.current_element; }
+    // The elapsed time is restored last: a question may move the slider as it loads (e.g. How do Atoms
+    // Decay? sets it to the shown nuclide's half-life), but a redraw shouldn't change it.
     questions.call(question_id, function(){
         questions.finalize(true);
         display.transition_speed = transition_speed;
-    }, state);
+    }, state, function(){
+        // Move the slider without leaving it highlighted
+        if (elapsed_time_exp != null){
+            display.time_slider.slideToExponent(elapsed_time_exp);
+            display.time_slider.highlightSlider(false);
+        } else {
+            display.time_slider.slideTo(display.time_slider.y_min, false);
+            display.time_slider.highlightSlider(false);
+        }
+        display.setElapsedTimeExp(elapsed_time_exp);
+    });
 }
 
 // Listen for popstate events (users navigating history through browser controls)

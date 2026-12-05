@@ -23,8 +23,9 @@ Questions.prototype.haltAnimation = function(question){
 };
 
 // Load a question. If state is given (see rerenderApplication in setup.js), it is passed to the
-// question's restoreState() method once the question has loaded.
-Questions.prototype.call = function(question_id, callback, state){
+// question's restoreState() method once the question has loaded. If restored is given, it is called
+// last of all, after the question's onload() and restoreState() have run.
+Questions.prototype.call = function(question_id, callback, state, restored){
     var questions = this;
     if (typeof callback == 'undefined'){
         callback = function(){ questions.finalize(); };
@@ -75,6 +76,7 @@ Questions.prototype.call = function(question_id, callback, state){
                     if (typeof state != "undefined" && typeof questions.current.restoreState == "function"){
                         questions.current.restoreState(state);
                     }
+                    if (typeof restored == "function"){ restored(); }
                 });
             }, 1000 * display.transition_speed);
         });
