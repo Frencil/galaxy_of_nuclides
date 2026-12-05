@@ -46,10 +46,12 @@ questions.cache['404'] = {
         callback();
     },
 
-    animate: function(){
-        if (!this.halt_animation){
+    // run identifies this loop (see Questions.haltAnimation): pending timers end the loop once it changes
+    animate: function(run){
+        if (!this.halt_animation && run == this.animation_run){
             (function(question){
                 d3.timeout(function(){
+                    if (run != question.animation_run){ return; }
                     if (question.bignuc.count.proton < 2 || question.bignuc.count.neutron < 2){
                         question.bignuc.reset();
                     } else {
@@ -57,7 +59,7 @@ questions.cache['404'] = {
                         question.bignuc.decay(decay);
                     }
                     d3.timeout(function(){
-                        question.animate();
+                        question.animate(run);
                     }, 3000);
                 }, 2000);
             })(this);

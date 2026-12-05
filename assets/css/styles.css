@@ -271,3 +271,110 @@ rect.element_button {
 rect.element_button:hover {
   stroke: rgb(170,227,255); /* same as tspan.em2 */
 }
+
+/* Collapsed layout (small viewports): the questions column (left) and time slider column (right) become
+   overlays that slide in from the edges, opened by buttons in the bottom corners and closed by a smaller
+   button hanging off the top of the open column. Positioned over the SVG by setup.js. */
+#column_overlays {
+  position: fixed;
+  overflow: hidden;
+  pointer-events: none;
+  text-align: left;
+}
+div.side_column {
+  position: absolute;
+  top: 0;
+  pointer-events: auto;
+  /* Dark, partly see-through, blurring what's behind it where supported */
+  background: rgba(0, 0, 0, 0.8);
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
+  transition: transform 0.35s ease;
+}
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  div.side_column {
+    background: rgba(0, 0, 0, 0.92);
+  }
+}
+/* A solid border on the leading edge; closed columns sit just off their edge */
+div.side_column.left {
+  left: 0;
+  border-right: 1px solid rgb(255, 255, 255);
+  transform: translateX(-100%);
+}
+div.side_column.right {
+  right: 0;
+  border-left: 1px solid rgb(255, 255, 255);
+  transform: translateX(100%);
+}
+div.side_column.open {
+  transform: translateX(0);
+}
+div.side_column svg {
+  display: block;
+}
+/* Buttons: styled like the decay mode cards, flush against their edge (no border on that side) */
+button.column_button {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  margin: 0;
+  font-family: Helvetica, Arial, sans-serif;
+  line-height: 1;
+  color: rgb(255, 255, 255);
+  background: rgb(0, 61, 58);
+  border: 1px solid rgb(127, 127, 127);
+  cursor: pointer;
+  pointer-events: auto;
+  -webkit-tap-highlight-color: transparent;
+}
+button.column_button:hover {
+  background: rgb(0, 92, 87);
+}
+button.column_button svg {
+  display: block;
+  overflow: visible;
+}
+button.column_button svg path {
+  stroke: rgb(255, 255, 255);
+  stroke-width: 1.4;
+  stroke-linecap: round;
+  fill: none;
+}
+button.column_button.open.left {
+  left: 0;
+  border-left: none;
+  border-radius: 0 4px 4px 0;
+}
+button.column_button.open.right {
+  right: 0;
+  border-right: none;
+  border-radius: 4px 0 0 4px;
+}
+button.column_button.open.hidden {
+  display: none;
+}
+/* The close button hangs off the column's leading edge (outside its border); hidden while closed */
+button.column_button.close {
+  visibility: hidden;
+}
+div.side_column.open button.column_button.close {
+  visibility: visible;
+}
+button.column_button.close.left {
+  left: calc(100% + 1px);
+  border-left: none;
+  border-radius: 0 4px 4px 0;
+}
+button.column_button.close.right {
+  right: calc(100% + 1px);
+  border-right: none;
+  border-radius: 4px 0 0 4px;
+}
+@media (prefers-reduced-motion: reduce) {
+  div.side_column {
+    transition: none;
+  }
+}

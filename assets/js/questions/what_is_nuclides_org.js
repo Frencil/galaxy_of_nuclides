@@ -107,14 +107,17 @@ questions.cache['what_is_nuclides_org'] = {
 
     },
 
-    animate: function(){
-        if (!this.halt_animation){
+    // run identifies this loop (see Questions.haltAnimation): pending timers end the loop once it changes
+    animate: function(run){
+        if (!this.halt_animation && run == this.animation_run){
             (function(question){
                 d3.timeout(function(){
+                    if (run != question.animation_run){ return; }
                     question.carbon9.decay(["b+","a"]);
                     d3.timeout(function(){
+                        if (run != question.animation_run){ return; }
                         question.carbon9.reset();
-                        question.animate();
+                        question.animate(run);
                     }, 3000);
                 }, 2000);
             })(this);
