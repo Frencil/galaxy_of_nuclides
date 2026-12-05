@@ -101,13 +101,28 @@ questions.cache['how_do_atoms_decay'] = {
     },
 
     onload: function(){
-        document.getElementById("input_protons").value = 6;
-        document.getElementById("input_neutrons").value = 6;
+        this.showNuclide(6, 6);
+    },
+
+    // Set the nuclide shown (by the proton and neutron inputs) and highlight its element in the periodic
+    // table, positioned from the table's settings since the table may still be transitioning into place
+    showNuclide: function(protons, neutrons){
+        if (!matter.nuclideExists(protons, neutrons)){ return; }
+        document.getElementById("input_protons").value = protons;
+        document.getElementById("input_neutrons").value = neutrons;
         this.setNuclide("input");
-        var coords = display.periodic_table.getElementCoords(matter.elements[6], this.periodic_table);
+        var coords = display.periodic_table.getElementCoords(matter.elements[protons], this.periodic_table);
         var w = this.periodic_table.element.w * display.scale;
         d3.select("#element_highlightbox").style("display", "block")
             .attr("x", coords[0]).attr("y", coords[1]).attr("width", w).attr("height", w);
+    },
+
+    // Keep the nuclide shown across a redraw (see rerenderApplication in setup.js)
+    saveState: function(){
+        return { protons: this.bignucleus.count.proton, neutrons: this.bignucleus.count.neutron };
+    },
+    restoreState: function(state){
+        this.showNuclide(state.protons, state.neutrons);
     },
     
     load: function(callback) {

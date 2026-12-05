@@ -15,7 +15,16 @@ Questions.prototype.titleToID = function(question_title){
     return question_title.toLowerCase().replace("?","").replace(/\W/g,"_");
 };
 
-Questions.prototype.call = function(question_id, callback){
+// Stop a question's animation loop: halt_animation stops it from being started, and bumping
+// animation_run makes any timers still pending from the running loop end it (see animate() in questions)
+Questions.prototype.haltAnimation = function(question){
+    question.halt_animation = true;
+    question.animation_run = (question.animation_run || 0) + 1;
+};
+
+// Load a question. If state is given (see rerenderApplication in setup.js), it is passed to the
+// question's restoreState() method once the question has loaded.
+Questions.prototype.call = function(question_id, callback, state){
     var questions = this;
     if (typeof callback == 'undefined'){
         callback = function(){ questions.finalize(); };
@@ -32,7 +41,7 @@ Questions.prototype.call = function(question_id, callback){
         questions.fetch(question_id, function(){
             // Unload the current and load the next question
             questions.unloadCurrent();
-            questions.current.halt_animation = true;
+            questions.haltAnimation(questions.current);
             d3.timeout(function(){
                 // Show or hide full data sets as needed
                 var pt = (typeof questions.next.periodic_table == 'object');
@@ -55,10 +64,14 @@ Questions.prototype.call = function(question_id, callback){
                     callback();
                     if (typeof questions.current.animate == "function"){
                         questions.current.halt_animation = false;
-                        questions.current.animate();
+                        questions.current.animation_run = (questions.current.animation_run || 0) + 1;
+                        questions.current.animate(questions.current.animation_run);
                     }
                     if (typeof questions.current.onload == "function"){
                         questions.current.onload();
+                    }
+                    if (typeof state != "undefined" && typeof questions.current.restoreState == "function"){
+                        questions.current.restoreState(state);
                     }
                 });
             }, 1000 * display.transition_speed);
